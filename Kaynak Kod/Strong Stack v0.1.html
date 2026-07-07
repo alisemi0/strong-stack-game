@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Strong Stack</title>
+    <style>
+        /* CSS DEĞİŞKENLERİ & TEMA KONTROLÜ */
+        :root {
+          --theme-color: #00e5ff;
+          --bg-color-top: #1a0b2e;
+          --bg-color-bot: #050505;
+          --block-height: 4vh;
+          --ui-glass: rgba(10, 5, 20, 0.7);
+        }
+
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap');
+
+        body { margin: 0; background-color: #050505; font-family: 'Rajdhani', sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
+        .screen { position: relative; margin: 0 auto; max-width: 100vw; width: 75vh; height: 100vh; overflow: hidden; background: radial-gradient(circle at top, var(--bg-color-top), var(--bg-color-bot)); transition: background 1s; }
+
+        /* ORİJİNAL SPLASH EKRANI (Aynen geri eklendi) */
+        .syntra-splash { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: #050505; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 9999; animation: hideSplash 5.5s ease-in-out forwards; pointer-events: none;}
+        .syntra-logo { width: 120px; height: auto; }
+        .syntra-text { color: #ffffff; font-family: 'Orbitron', sans-serif; font-size: 3vh; letter-spacing: 0.5vh; margin-top: 3vh; font-weight: bold; opacity: 0; animation: fadeInText 1s forwards 0.5s; }
+        .syntra-loading { width: 20vh; height: 0.5vh; background-color: #1f2833; margin-top: 4vh; border-radius: 1vh; overflow: hidden; }
+        .syntra-loading-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #00e5ff, #7b2cbf); animation: fillBar 3s ease-in-out forwards 0.5s; }
+        @keyframes hideSplash { 0%, 80% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; z-index: -1; pointer-events: none; } }
+        @keyframes fadeInText { to { opacity: 1; } }
+        @keyframes fillBar { to { width: 100%; } }
+
+        /* EFEKTLER & ARKA PLAN */
+        .scanlines { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.25) 50%), linear-gradient(90deg, rgba(255,0,0,0.06), rgba(0,255,0,0.02), rgba(0,0,255,0.06)); background-size: 100% 4px, 3px 100%; z-index: 9000; pointer-events: none; opacity: 0.3; }
+        .flash-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, var(--theme-color) 0%, transparent 70%); z-index: 8000; opacity: 0; pointer-events: none; transition: opacity 0.1s ease-out; }
+        .flash-overlay.flash-active { opacity: 0.15; transition: none; }
+        .flash-overlay.combo-flash { background: radial-gradient(circle, #ff0055 0%, transparent 70%); opacity: 0.3; }
+
+        @keyframes shake {
+          0% { transform: translate(1px, 1px) rotate(0deg); }
+          25% { transform: translate(-3px, -2px) rotate(-1deg); }
+          50% { transform: translate(3px, 2px) rotate(1deg); }
+          75% { transform: translate(-1px, -1px) rotate(0deg); }
+          100% { transform: translate(0, 0) rotate(0deg); }
+        }
+        .shake-active { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+
+        .sky { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; perspective: 100vh; display: flex; flex-direction: column; justify-content: space-between;}
+        .cyber-grid {
+          position: absolute; bottom: -20vh; left: -50vw; width: 200vw; height: 70vh;
+          background-image: linear-gradient(var(--theme-color) 1px, transparent 1px), linear-gradient(90deg, var(--theme-color) 1px, transparent 1px);
+          background-size: 8vh 8vh; transform: rotateX(75deg); transform-origin: top;
+          animation: gridMove 4s linear infinite; z-index: -1; opacity: 0.15; transition: all 1s;
+        }
+        @keyframes gridMove { from { background-position: 0 0; } to { background-position: 0 8vh; } }
+
+        /* HOLOGRAFİK SKOR */
+        .world-score-container { position: absolute; top: 32%; left: 50%; transform: translate(-50%, -50%); z-index: -1; display: flex; justify-content: center; width: 100%; pointer-events: none;}
+        #world-score { font-family: 'Orbitron', sans-serif; font-size: 26vh; font-weight: 900; color: transparent; -webkit-text-stroke: 3px var(--theme-color); opacity: 0.05; transition: all 0.3s; }
+        body.game-active #world-score { opacity: 0.25; text-shadow: 0 0 30px rgba(0, 229, 255, 0.2); }
+
+        /* YENİ OYUN İÇİ HUD (Daha şık ve sade) */
+        .hud-container { position: absolute; top: 4vh; left: 4vh; right: 4vh; z-index: 8500; display: flex; justify-content: space-between; align-items: flex-start; opacity: 0; transition: opacity 0.5s, transform 0.5s; pointer-events: none; transform: translateY(-2vh); }
+        body.game-active .hud-container { opacity: 1; pointer-events: auto; transform: translateY(0); }
+        body.mission-success .hud-container { opacity: 0 !important; }
+
+        .hud-left { display: flex; gap: 1.5vh; align-items: center; }
+        .pause-btn { background: var(--ui-glass); backdrop-filter: blur(5px); border: 1px solid rgba(255,255,255,0.2); color: #fff; width: 5.5vh; height: 5.5vh; border-radius: 1.2vh; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: 0.2s; box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
+        .pause-btn:active { transform: scale(0.9); background: rgba(255,255,255,0.2); }
+
+        .hud-target { background: var(--ui-glass); backdrop-filter: blur(5px); border: 1px solid var(--theme-color); padding: 0 2vh; height: 5.5vh; border-radius: 1.2vh; color: var(--theme-color); font-family: 'Share Tech Mono', monospace; font-size: 2vh; font-weight: bold; display: flex; align-items: center; box-shadow: 0 5px 15px rgba(0,0,0,0.5); letter-spacing: 1px;}
+
+        .combo-box { display: flex; flex-direction: column; align-items: flex-end; opacity: 0.3; transition: all 0.3s; transform: scale(0.9); transform-origin: right top;}
+        .combo-box.active { opacity: 1; transform: scale(1); }
+        .hud-label { color: #fff; font-family: 'Share Tech Mono', monospace; font-size: 1.8vh; opacity: 0.7; letter-spacing: 1px; }
+        #live-combo { color: var(--theme-color); font-family: 'Orbitron', sans-serif; font-size: 5vh; font-weight: 900; text-shadow: 0 0 15px var(--theme-color); line-height: 1; }
+
+        /* YÜZEN YAZILAR */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 8600; }
+        .floating-text { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 3.5vh; color: #fff; text-shadow: 0 0 10px #fff, 0 0 20px var(--theme-color); opacity: 0; animation: floatUp 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes floatUp { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.5); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); } 80% { opacity: 1; transform: translate(-50%, -60%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(0.8); } }
+
+        /* 3D MOTOR */
+        #game-container-3d { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; perspective: 1200px; overflow: hidden; z-index: 5; }
+        #game-camera { position: relative; transform-style: preserve-3d; transform: rotateX(60deg) rotateZ(45deg); width: 0; height: 0; }
+
+        .box-layer { position: absolute; transform-style: preserve-3d; box-shadow: inset 0 0 20px rgba(0,0,0,0.3); transition: background-color 0.5s; }
+        .box-layer::before, .box-layer::after { content: ''; position: absolute; background-color: inherit; }
+        .box-layer::before { top: 100%; left: 0; width: 100%; height: var(--block-height); transform-origin: top; transform: rotateX(-90deg); filter: brightness(0.7); }
+        .box-layer::after { top: 0; left: 100%; width: var(--block-height); height: 100%; transform-origin: left; transform: rotateY(90deg); filter: brightness(0.4); }
+
+        /* Düşen Parçalar (Debris) */
+        @keyframes dropDebris {
+          0% { transform: translate3d(var(--dx), var(--dy), var(--dz)) rotateZ(0deg) rotateX(0deg); opacity: 1; }
+          100% { transform: translate3d(calc(var(--dx) + var(--vx)), calc(var(--dy) + var(--vy)), calc(var(--dz) - 80vh)) rotateZ(45deg) rotateX(45deg); opacity: 0; }
+        }
+        .perfect-flash::after { content:''; position:absolute; top:0;left:0;right:0;bottom:0; background:#fff; opacity:0.8; animation: pFlash 0.3s forwards; z-index:10;}
+        @keyframes pFlash { to { opacity: 0; } }
+
+        /* YENİ ANA MENÜ (Daha Oyunsu) */
+        .main-menu { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(5, 5, 10, 0.85); backdrop-filter: blur(10px); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; opacity: 1; transition: opacity 0.4s ease-in-out, visibility 0.4s; }
+        body.game-active .main-menu { opacity: 0; visibility: hidden; pointer-events: none; }
+
+        .game-logo-wrapper { display: flex; flex-direction: column; align-items: center; margin-bottom: 6vh; }
+        .game-brand { font-family: 'Share Tech Mono', monospace; font-size: 2vh; color: var(--theme-color); letter-spacing: 0.8vh; margin-bottom: 0.5vh; opacity: 0.8;}
+        .game-title { color: #fff; font-family: 'Orbitron', sans-serif; font-size: 6.5vh; font-weight: 900; text-shadow: 0 5px 25px rgba(0, 229, 255, 0.4); margin: 0; letter-spacing: 0.2vh; line-height: 1;}
+
+        .vertical-menu-container { display: flex; flex-direction: column; gap: 2vh; width: 42vh; }
+
+        /* Siber Buton Tasarımı */
+        .menu-btn {
+          background: linear-gradient(135deg, rgba(255,255,255,0.05), rgba(0,0,0,0.5));
+          border: 1px solid rgba(255,255,255,0.1);
+          color: #ffffff; padding: 2vh; font-size: 2.6vh; font-family: 'Rajdhani', sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: 0.2vh;
+          cursor: pointer; transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+          text-align: center; width: 100%; box-sizing: border-box; position: relative;
+          clip-path: polygon(1.5vh 0, 100% 0, 100% calc(100% - 1.5vh), calc(100% - 1.5vh) 100%, 0 100%, 0 1.5vh);
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .menu-btn:active { transform: scale(0.95); }
+        .btn-subtext { font-family: 'Share Tech Mono', monospace; font-size: 1.5vh; margin-top: 0.5vh; opacity: 0.7; letter-spacing: 1px;}
+
+        .career-play-btn { border-left: 4px solid var(--theme-color); background: linear-gradient(135deg, rgba(0, 229, 255, 0.1), rgba(0,0,0,0.5)); }
+        .endless-play-btn { border-left: 4px solid #ff0055; background: linear-gradient(135deg, rgba(255, 0, 85, 0.1), rgba(0,0,0,0.5)); }
+        .career-play-btn:hover { background: linear-gradient(135deg, rgba(0, 229, 255, 0.2), rgba(0,0,0,0.5)); box-shadow: inset 20px 0 30px -10px rgba(0, 229, 255, 0.3); }
+        .endless-play-btn:hover { background: linear-gradient(135deg, rgba(255, 0, 85, 0.2), rgba(0,0,0,0.5)); box-shadow: inset 20px 0 30px -10px rgba(255, 0, 85, 0.3); }
+
+        .dummy-btn { border-left: 4px solid #7b2cbf; font-size: 2.2vh;}
+        .dummy-btn:hover { background: linear-gradient(135deg, rgba(123, 44, 191, 0.2), rgba(0,0,0,0.5)); box-shadow: inset 20px 0 30px -10px rgba(123, 44, 191, 0.3); }
+
+        /* YENİ MODALLAR (Oyun İçi Menüler) */
+        .modal-overlay { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); display: flex; justify-content: center; align-items: center; z-index: 50; opacity: 0; visibility: hidden; transition: all 0.3s ease-in-out; }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+        .modal-content { background: rgba(15, 10, 25, 0.9); border: 1px solid rgba(255,255,255,0.1); border-top: 2px solid var(--theme-color); border-radius: 2vh; width: 55vh; padding: 4vh; box-shadow: 0 20px 50px rgba(0,0,0,0.8); display: flex; flex-direction: column; align-items: center; transform: translateY(5vh); transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .modal-overlay.active .modal-content { transform: translateY(0); }
+        .wide-modal { width: 65vh; max-height: 80vh; overflow-y: auto; }
+
+        .modal-title { color: #fff; font-family: 'Orbitron', sans-serif; font-size: 3vh; margin-top: 0; margin-bottom: 4vh; text-align: center; letter-spacing: 2px; text-transform: uppercase;}
+
+        .setting-item { width: 100%; display: flex; justify-content: space-between; align-items: center; color: #ccc; font-size: 2.2vh; margin-bottom: 3vh; font-family: 'Rajdhani', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;}
+        .cyber-switch { position: relative; display: inline-block; width: 7vh; height: 3.5vh; }
+        .cyber-switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #222; border-radius: 3.5vh; transition: .3s; box-shadow: inset 0 2px 5px rgba(0,0,0,0.5);}
+        .slider:before { position: absolute; content: ""; height: 2.7vh; width: 2.7vh; left: 0.4vh; bottom: 0.4vh; background-color: #666; border-radius: 50%; transition: .3s; box-shadow: 0 2px 5px rgba(0,0,0,0.3);}
+        .cyber-switch input:checked + .slider { background-color: var(--theme-color); }
+        .cyber-switch input:checked + .slider:before { background-color: #fff; transform: translateX(3.5vh); }
+
+        /* Görev Listesi Modernizasyonu */
+        .career-list { width: 100%; display: flex; flex-direction: column; gap: 1.5vh; margin-bottom: 3vh; }
+        .mission-item { display: flex; align-items: center; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255,255,255,0.05); border-radius: 1.5vh; padding: 2vh; transition: 0.2s; cursor: pointer; }
+        .mission-item:active { transform: scale(0.98); }
+        .mission-icon { font-size: 3vh; width: 5vh; text-align: center; color: #555; margin-right: 1vh; font-family: 'Share Tech Mono', monospace; }
+        .mission-info { flex-grow: 1; display: flex; flex-direction: column; }
+        .m-title { font-family: 'Orbitron', sans-serif; font-size: 1.8vh; color: #fff; font-weight: 700; margin-bottom: 0.3vh; }
+        .m-desc { font-family: 'Share Tech Mono', monospace; font-size: 1.4vh; color: #888; }
+        .m-status { font-family: 'Rajdhani', sans-serif; font-size: 1.6vh; font-weight: 700; padding-left: 2vh; text-align: right; color: #555;}
+
+        .completed { background: rgba(168, 255, 120, 0.05); border-color: rgba(168, 255, 120, 0.2); }
+        .completed .mission-icon, .completed .m-status { color: #a8ff78; }
+        .active-mission { background: rgba(0, 229, 255, 0.1); border-color: var(--theme-color); box-shadow: 0 5px 15px rgba(0,229,255,0.1); }
+        .active-mission .mission-icon, .active-mission .m-status { color: var(--theme-color); }
+        .locked { opacity: 0.4; pointer-events: none; filter: grayscale(100%); }
+
+        /* Ortak Buton Tasarımı */
+        .btn-row { display: flex; gap: 2vh; width: 100%; margin-top: 2vh;}
+        .action-btn { flex: 1; background: rgba(255,255,255,0.1); color: #fff; border: none; padding: 2vh; font-size: 2.2vh; font-family: 'Rajdhani', sans-serif; font-weight: 700; border-radius: 1vh; cursor: pointer; transition: 0.2s; text-align:center; text-transform: uppercase; letter-spacing: 1px;}
+        .action-btn:hover { background: rgba(255,255,255,0.2); }
+        .action-btn:active { transform: scale(0.95); }
+        .action-btn.primary { background: var(--theme-color); color: #000; box-shadow: 0 5px 15px rgba(0,229,255,0.3); }
+        .action-btn.primary:hover { background: #fff; box-shadow: 0 5px 20px #fff; }
+
+        /* SONUÇ EKRANLARI (Premium Feel) */
+        .game-over-screen, .success-screen { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(5, 5, 8, 0.95); opacity: 0; pointer-events: none; transition: opacity 0.4s; display: flex; align-items: center; justify-content: center; z-index: 20000; backdrop-filter: blur(15px); }
+
+        body.game-failed .game-over-screen { opacity: 1; pointer-events: auto; }
+        body.mission-success .success-screen { opacity: 1; pointer-events: auto; }
+
+        .result-container { text-align: center; display: flex; flex-direction: column; align-items: center; width: 80%; max-width: 50vh;}
+        .result-title { font-family: 'Orbitron', sans-serif; font-size: 6vh; font-weight: 900; margin: 0 0 1vh 0; letter-spacing: 0.2vh; line-height: 1.1;}
+        .result-subtitle { font-family: 'Share Tech Mono', monospace; font-size: 2vh; margin-bottom: 5vh; opacity: 0.8; text-transform: uppercase; letter-spacing: 2px;}
+
+        .score-card { background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1); border-radius: 2vh; padding: 4vh; display: flex; flex-direction: column; align-items: center; width: 100%; box-sizing: border-box; margin-bottom: 4vh; position: relative; overflow: hidden;}
+        .score-card::before { content:''; position: absolute; top: 0; left: 0; width: 100%; height: 4px; }
+        .score-label { font-family: 'Rajdhani', sans-serif; font-size: 2.2vh; font-weight: 700; letter-spacing: 0.2vh; color: #888; margin-bottom: 1vh; text-transform: uppercase;}
+        .score-value { font-family: 'Orbitron', sans-serif; font-size: 8vh; font-weight: 900; color: #fff; line-height: 1;}
+
+        #fail-screen .result-title { color: #ff0055; text-shadow: 0 0 30px rgba(255,0,85,0.4); }
+        #fail-screen .score-card::before { background: #ff0055; }
+        #success-screen .result-title { color: #a8ff78; text-shadow: 0 0 30px rgba(168,255,120,0.4); }
+        #success-screen .score-card::before { background: #a8ff78; }
+
+    </style>
+</head>
+<body>
+
+<div class="screen" id="app-screen">
+
+    <div class="syntra-splash" id="splash">
+        <img src="SyntraGames_Logo.svg" class="syntra-logo" alt="Syntra Logo" onerror="this.style.display='none'">
+        <div class="syntra-text">SYNTRA GAMES</div>
+        <div class="syntra-loading">
+            <div class="syntra-loading-bar"></div>
+        </div>
+    </div>
+
+    <div class="scanlines"></div>
+    <div class="flash-overlay" id="flash-effect"></div>
+    <div id="ui-layer"></div>
+
+    <div id="hud" class="hud-container">
+        <div class="hud-left">
+            <div class="pause-btn" onclick="togglePause()">
+                <svg viewBox="0 0 24 24" width="2.5vh" height="2.5vh" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path></svg>
+            </div>
+            <div class="hud-target" id="hud-mode-info">HEDEF: 5</div>
+        </div>
+        <div class="hud-right">
+            <div class="hud-box combo-box" id="combo-display">
+                <div class="hud-label">KOMBO</div>
+                <div id="live-combo">x1</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="sky">
+        <div class="cyber-grid"></div>
+        <div class="world-score-container"><div id="world-score">00</div></div>
+        <div class="sky-gradient"></div>
+    </div>
+
+    <div id="game-container-3d">
+        <div id="game-camera"></div>
+    </div>
+
+    <div class="main-menu" id="main-menu">
+        <div class="game-logo-wrapper">
+            <div class="game-brand">SYNTRA GAMES</div>
+            <h1 class="game-title">STRONG STACK</h1>
+        </div>
+
+        <div class="vertical-menu-container">
+            <div class="menu-btn career-play-btn" onclick="startGame('career')">
+                KARİYER MODU
+                <span class="btn-subtext" id="active-mission-display">GÖREV 01</span>
+            </div>
+            <div class="menu-btn endless-play-btn" onclick="startGame('endless')">
+                SONSUZ MOD
+                <span class="btn-subtext">HAYATTA KAL</span>
+            </div>
+            <div class="menu-btn dummy-btn" onclick="openModal('career-modal')" style="margin-top: 1vh;">GÖREV SEÇİMİ</div>
+            <div class="menu-btn dummy-btn" onclick="openModal('settings-modal')">AYARLAR</div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="pause-modal">
+        <div class="modal-content">
+            <h2 class="modal-title">OYUN DURAKLATILDI</h2>
+            <div class="btn-row" style="flex-direction: column;">
+                <div class="action-btn primary" onclick="togglePause()">OYUNA DÖN</div>
+                <div class="action-btn" onclick="resetToMenu()">ANA MENÜ</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="settings-modal">
+        <div class="modal-content">
+            <h2 class="modal-title">SİSTEM AYARLARI</h2>
+            <div class="setting-item">
+                <span>Müzik Sistemi</span>
+                <label class="cyber-switch">
+                    <input type="checkbox" id="music-switch" checked onchange="toggleMusic(this)">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="setting-item">
+                <span>Aksiyon Sesleri</span>
+                <label class="cyber-switch">
+                    <input type="checkbox" id="sfx-switch" checked onchange="toggleSFX(this)">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="action-btn primary" style="width: 100%; margin-top: 2vh;" onclick="closeModal('settings-modal')">KAYDET VE ÇIK</div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="career-modal">
+        <div class="modal-content wide-modal">
+            <h2 class="modal-title">GÖREV BİLGİSAYARI</h2>
+            <div class="career-list" id="mission-list-container"></div>
+            <div class="action-btn" style="width: 100%;" onclick="closeModal('career-modal')">TERMİNALİ KAPAT</div>
+        </div>
+    </div>
+
+    <div class="game-over-screen" id="fail-screen">
+        <div class="result-container">
+            <h1 class="result-title">SİSTEM<br>ÇÖKTÜ</h1>
+            <p class="result-subtitle" id="fail-reason" style="color: #ff0055;">HİZALAMA BAŞARISIZ</p>
+
+            <div class="score-card">
+                <span class="score-label" id="go-score-label">ULAŞILAN BLOK</span>
+                <span class="score-value" id="final-score">0</span>
+            </div>
+
+            <div class="btn-row">
+                <div class="action-btn" onclick="resetToMenu()">MENÜ</div>
+                <div class="action-btn primary" style="background: #ff0055; color: #fff;" onclick="retryGame()">TEKRAR DENE</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="success-screen" id="success-screen">
+        <div class="result-container">
+            <h1 class="result-title">GÖREV<br>TAMAM</h1>
+            <p class="result-subtitle" style="color: #a8ff78;">ENERJİ ÇEKİRDEĞİ STABİL</p>
+
+            <div class="score-card">
+                <span class="score-label">MAKSİMUM KOMBO</span>
+                <span class="score-value" id="final-combo">x1</span>
+            </div>
+
+            <div class="btn-row">
+                <div class="action-btn" onclick="resetToMenu()">MENÜ</div>
+                <div class="action-btn primary" style="background: #a8ff78; color: #000;" onclick="nextMission()">SIRADAKİ GÖREV</div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- SPLASH EKRANI ZAMANLAMASI ---
+    window.onload = () => {
+      // 5.5s animasyon bitince menüyü işleme aç
+      setTimeout(() => {
+        renderMissions();
+      }, 5500);
+    };
+
+    // --- SES SİSTEMİ ---
+    let audioCtx, sfxEnabled = true, musicEnabled = true;
+    let bgOscillator = null, filter = null, lfo = null, bgGain = null;
+
+    function toggleSFX(el) { sfxEnabled = el.checked; }
+    function toggleMusic(el) {
+      musicEnabled = el.checked;
+      if(!musicEnabled && bgGain) bgGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+      else if(musicEnabled && bgGain) bgGain.gain.setTargetAtTime(0.05, audioCtx.currentTime, 0.5);
+    }
+
+    function initAudio() {
+      if(!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        startSynthwavePad();
+      }
+      if(audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function startSynthwavePad() {
+      if(bgOscillator) return;
+      bgGain = audioCtx.createGain();
+      bgGain.gain.value = musicEnabled ? 0.05 : 0;
+      bgOscillator = audioCtx.createOscillator();
+      bgOscillator.type = 'sawtooth';
+      bgOscillator.frequency.value = 65.00;
+      filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 150;
+      lfo = audioCtx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 1.0;
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 400;
+      lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+      bgOscillator.connect(filter); filter.connect(bgGain); bgGain.connect(audioCtx.destination);
+      bgOscillator.start(); lfo.start();
+    }
+
+    function playSound(type, freqStart, freqEnd, duration, vol) {
+      if(!sfxEnabled || !audioCtx) return;
+      const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+      osc.type = type; osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playStackSound(comboLvl) { playSound('square', 300 + (comboLvl*40), 600 + (comboLvl*40), 0.1, 0.08); }
+    function playPerfectSound() { playSound('sine', 800, 1200, 0.2, 0.1); playSound('square', 400, 800, 0.15, 0.05); }
+    function playGameOverSound() { playSound('sawtooth', 150, 10, 1, 0.2); }
+    function playSuccessSound() { playSound('sine', 400, 1200, 1.5, 0.2); }
+    function playUIClick() { playSound('square', 300, 150, 0.1, 0.05); }
+
+    // --- GÖREV SİSTEMİ ---
+    const missions = [
+      { id: 1, target: 10, speed: 0.25, title: "SİSTEME GİRİŞ", desc: "Ağa bağlan. Hız: Yavaş" },
+      { id: 2, target: 20, speed: 0.30, title: "DENGE UZMANI", desc: "Hız artıyor." },
+      { id: 3, target: 30, speed: 0.35, title: "ISINMA TURU", desc: "Refleksleri test et." },
+      { id: 4, target: 40, speed: 0.40, title: "OVERCLOCK", desc: "Sistem ısınıyor." },
+      { id: 5, target: 50, speed: 0.45, title: "SİBER-PSİKO", desc: "Sınırları zorla." },
+      { id: 6, target: 65, speed: 0.50, title: "NEON AKIŞI", desc: "Hata kabul etmez." },
+      { id: 7, target: 80, speed: 0.55, title: "VERİ SIZINTISI", desc: "Çekirdek titriyor." },
+      { id: 8, target: 100, speed: 0.60, title: "YÜKSEK VOLTAJ", desc: "Kablolar yanıyor!" }
+    ];
+
+    let currentMissionId = parseInt(localStorage.getItem('syntraMission')) || 1;
+    let activeMission = missions.find(m => m.id === currentMissionId) || missions[0];
+    let endlessHighScore = parseInt(localStorage.getItem('syntraEndlessHighScore')) || 0;
+
+    function renderMissions() {
+      const container = document.getElementById('mission-list-container');
+      container.innerHTML = '';
+      missions.forEach(m => {
+        let statusClass = 'locked'; let statusText = 'KİLİTLİ'; let icon = '🔒';
+        if (m.id < currentMissionId) { statusClass = 'completed'; statusText = 'TAMAMLANDI'; icon = '✓'; }
+        else if (m.id === currentMissionId) { statusClass = 'active-mission'; statusText = 'AKTİF GÖREV'; icon = '🔥'; }
+
+        const btn = document.createElement('div');
+        btn.className = `mission-item ${statusClass}`;
+        if(m.id <= currentMissionId) { btn.onclick = () => { playUIClick(); activeMission = m; document.getElementById('active-mission-display').innerText = `GÖREV ${(m.id<10?'0':'')+m.id}`; renderMissions(); }; }
+        btn.innerHTML = `<div class="mission-icon">${icon}</div><div class="mission-info"><span class="m-title">GÖREV ${(m.id<10?'0':'')+m.id}: ${m.title}</span><span class="m-desc">${m.desc}</span></div><div class="m-status">${statusText}</div>`;
+        container.appendChild(btn);
+      });
+      document.getElementById('active-mission-display').innerText = `GÖREV ${(activeMission.id<10?'0':'')+activeMission.id}`;
+    }
+
+    function openModal(id) { playUIClick(); document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { playUIClick(); document.getElementById(id).classList.remove('active'); }
+
+    // --- OYUN MOTORU (KASMA YAPAN KISIMLAR TEMİZLENDİ) ---
+    const camera = document.getElementById('game-camera');
+    const uiLayer = document.getElementById('ui-layer');
+
+    let blocks = [];
+    let state = 'menu'; // menu, playing, paused, over, success
+    let activeMode = 'career';
+    let score = 0;
+    let combo = 1;
+    let maxCombo = 1;
+
+    const BLOCK_H = window.innerHeight * 0.04;
+    const START_W = window.innerHeight * 0.35;
+    let speed = 0.3;
+    let offset = 0;
+    let direction = 1;
+
+    let lastTime = 0;
+    let cameraZ = 0;
+    let targetCameraZ = 0;
+    let animFrameId;
+
+    function getDynamicColor(scoreVal) {
+      const hue = (190 + (scoreVal * 6)) % 360;
+      return `hsl(${hue}, 100%, 55%)`;
+    }
+
+    function startGame(mode) {
+      playUIClick(); initAudio();
+      document.body.classList.add('game-active');
+      activeMode = mode;
+      state = 'playing';
+      score = 0; combo = 1; maxCombo = 1;
+
+      document.documentElement.style.setProperty('--theme-color', getDynamicColor(0));
+      document.getElementById('world-score').innerText = '00';
+      document.getElementById('live-combo').innerText = 'x1';
+      document.getElementById('live-combo').style.color = '#fff';
+      document.getElementById('combo-display').classList.remove('active');
+
+      if(mode === 'career') {
+        document.getElementById('hud-mode-info').innerText = `HEDEF: ${activeMission.target}`;
+        speed = activeMission.speed;
+      } else {
+        document.getElementById('hud-mode-info').innerText = `REKOR: ${endlessHighScore}`;
+        speed = 0.3;
+      }
+
+      camera.innerHTML = '';
+      uiLayer.innerHTML = '';
+      blocks = [];
+      cameraZ = 0; targetCameraZ = 0;
+      camera.style.transform = `rotateX(60deg) rotateZ(45deg) translateZ(0px)`;
+
+      addBlock(0, 0, START_W, START_W);
+      addNewBlock();
+
+      lastTime = performance.now();
+      cancelAnimationFrame(animFrameId);
+      animFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    function addBlock(x, y, w, d) {
+      const el = document.createElement('div');
+      el.className = 'box-layer';
+      el.style.width = w + 'px';
+      el.style.height = d + 'px';
+      el.style.backgroundColor = getDynamicColor(blocks.length);
+
+      const z = blocks.length * BLOCK_H;
+      el.style.transform = `translate3d(${x}px, ${y}px, ${z}px)`;
+
+      camera.appendChild(el);
+      blocks.push({ el, x, y, z, w, d });
+    }
+
+    function addNewBlock() {
+      const last = blocks[blocks.length - 1];
+      const isX = blocks.length % 2 === 1;
+
+      offset = -START_W * 1.8;
+      direction = 1;
+
+      let nx = isX ? offset : last.x;
+      let ny = isX ? last.y : offset;
+
+      addBlock(nx, ny, last.w, last.d);
+      targetCameraZ = -((blocks.length - 1) * BLOCK_H);
+    }
+
+    function togglePause() {
+      playUIClick();
+      if(state === 'playing') {
+        state = 'paused';
+        document.getElementById('pause-modal').classList.add('active');
+      } else if(state === 'paused') {
+        state = 'playing';
+        document.getElementById('pause-modal').classList.remove('active');
+        lastTime = performance.now();
+        animFrameId = requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function gameLoop(time) {
+      if (state !== 'playing') return;
+
+      const delta = time - lastTime;
+      lastTime = time;
+
+      cameraZ += (targetCameraZ - cameraZ) * 0.1;
+      camera.style.transform = `rotateX(60deg) rotateZ(45deg) translateZ(${cameraZ}px)`;
+
+      const active = blocks[blocks.length - 1];
+      const isX = (blocks.length - 1) % 2 === 1;
+
+      offset += speed * direction * delta;
+
+      const limit = START_W * 1.8;
+      if (offset > limit) { offset = limit; direction = -1; }
+      if (offset < -limit) { offset = -limit; direction = 1; }
+
+      if (isX) active.x = offset;
+      else active.y = offset;
+
+      active.el.style.transform = `translate3d(${active.x}px, ${active.y}px, ${active.z}px)`;
+
+      animFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    function spawnFloatingText(txt) {
+      const el = document.createElement('div');
+      el.className = 'floating-text';
+      el.innerText = txt;
+      uiLayer.appendChild(el);
+      setTimeout(() => el.remove(), 800);
+    }
+
+    function handleInteraction() {
+      if (state !== 'playing') return;
+
+      const active = blocks[blocks.length - 1];
+      const last = blocks[blocks.length - 2];
+      const isX = (blocks.length - 1) % 2 === 1;
+
+      let overlap = isX ? active.x - last.x : active.y - last.y;
+      let overhang = Math.abs(overlap);
+      const size = isX ? active.w : active.d;
+
+      if (overhang >= size) {
+        dropBlock(active.el, active.x, active.y, active.z, isX ? overlap : 0, isX ? 0 : overlap);
+        blocks.pop();
+        triggerGameOver();
+        return;
+      }
+
+      if (overhang < 8) {
+        if (isX) active.x = last.x; else active.y = last.y;
+        active.w = last.w; active.d = last.d;
+
+        combo++;
+        if(combo > maxCombo) maxCombo = combo;
+
+        document.getElementById('combo-display').classList.add('active');
+        document.getElementById('live-combo').style.color = 'var(--theme-color)';
+
+        playPerfectSound();
+        spawnFloatingText("KUSURSUZ!");
+        active.el.classList.add('perfect-flash');
+
+        if(combo > 5 && (active.w < START_W || active.d < START_W)) {
+          active.w = Math.min(START_W, active.w + 15);
+          active.d = Math.min(START_W, active.d + 15);
+          active.x -= 7.5; active.y -= 7.5;
+          spawnFloatingText("BLOK BÜYÜDÜ!");
+        }
+
+        active.el.style.width = active.w + 'px';
+        active.el.style.height = active.d + 'px';
+        active.el.style.transform = `translate3d(${active.x}px, ${active.y}px, ${active.z}px)`;
+
+      } else {
+        combo = 1;
+        document.getElementById('combo-display').classList.remove('active');
+        document.getElementById('live-combo').style.color = '#fff';
+
+        let newSize = size - overhang;
+        let cutSize = overhang;
+
+        if (isX) {
+          active.w = newSize;
+          active.x = overlap > 0 ? active.x : active.x + cutSize;
+          active.el.style.width = newSize + 'px';
+        } else {
+          active.d = newSize;
+          active.y = overlap > 0 ? active.y : active.y + cutSize;
+          active.el.style.height = newSize + 'px';
+        }
+        active.el.style.transform = `translate3d(${active.x}px, ${active.y}px, ${active.z}px)`;
+
+        let debrisX = active.x; let debrisY = active.y;
+        let vX = 0; let vY = 0;
+
+        if (isX) {
+          debrisX = overlap > 0 ? active.x + newSize : active.x - cutSize;
+          vX = overlap > 0 ? 100 : -100;
+        } else {
+          debrisY = overlap > 0 ? active.y + newSize : active.y - cutSize;
+          vY = overlap > 0 ? 100 : -100;
+        }
+
+        const debris = document.createElement('div');
+        debris.className = 'box-layer';
+        debris.style.backgroundColor = getDynamicColor(blocks.length - 1);
+        debris.style.width = (isX ? cutSize : active.w) + 'px';
+        debris.style.height = (isX ? active.d : cutSize) + 'px';
+
+        dropBlock(debris, debrisX, debrisY, active.z, vX, vY);
+        camera.appendChild(debris);
+        setTimeout(() => debris.remove(), 1000);
+
+        playStackSound(combo);
+      }
+
+      document.getElementById('live-combo').innerText = 'x' + combo;
+      score++;
+
+      const scoreStr = score < 10 ? '0'+score : score;
+      document.getElementById('world-score').innerText = scoreStr;
+
+      const newColor = getDynamicColor(score);
+      document.documentElement.style.setProperty('--theme-color', newColor);
+
+      if (activeMode === 'career' && score >= activeMission.target) {
+        triggerSuccess();
+      } else {
+        if(activeMode === 'endless') speed += 0.005;
+        addNewBlock();
+      }
+    }
+
+    function dropBlock(el, x, y, z, vX, vY) {
+      el.style.setProperty('--dx', x + 'px');
+      el.style.setProperty('--dy', y + 'px');
+      el.style.setProperty('--dz', z + 'px');
+      el.style.setProperty('--vx', vX + 'px');
+      el.style.setProperty('--vy', vY + 'px');
+      el.style.animation = 'dropDebris 1s forwards';
+    }
+
+    function triggerGameOver() {
+      state = 'over';
+      document.body.classList.remove('game-active');
+      document.body.classList.add('game-failed');
+      playGameOverSound();
+      document.getElementById('final-score').innerText = score;
+
+      if(activeMode === 'endless') {
+        if(score > endlessHighScore) { endlessHighScore = score; localStorage.setItem('syntraEndlessHighScore', endlessHighScore); }
+        document.getElementById('fail-reason').innerText = "DÖNGÜ KIRILDI";
+        document.getElementById('go-score-label').innerText = `SON SKOR (REKOR: ${endlessHighScore})`;
+      } else {
+        document.getElementById('fail-reason').innerText = "HİZALAMA BAŞARISIZ";
+        document.getElementById('go-score-label').innerText = "ULAŞILAN BLOK";
+      }
+    }
+
+    function triggerSuccess() {
+      state = 'success';
+      document.body.classList.remove('game-active');
+      document.body.classList.add('mission-success');
+      playSuccessSound();
+      document.getElementById('final-combo').innerText = 'x' + maxCombo;
+      if(currentMissionId === activeMission.id && currentMissionId < missions.length) {
+        currentMissionId++;
+        localStorage.setItem('syntraMission', currentMissionId);
+      }
+    }
+
+    function resetToMenu() {
+      playUIClick();
+      document.body.classList.remove('game-failed', 'mission-success', 'game-active');
+      document.getElementById('pause-modal').classList.remove('active');
+      state = 'menu';
+      renderMissions();
+      document.documentElement.style.setProperty('--theme-color', '#00e5ff');
+    }
+
+    function retryGame() {
+      document.body.classList.remove('game-failed');
+      startGame(activeMode);
+    }
+
+    function nextMission() {
+      document.body.classList.remove('mission-success');
+      activeMission = missions.find(m => m.id === currentMissionId) || missions[missions.length-1];
+      startGame('career');
+    }
+
+    document.getElementById('app-screen').addEventListener('pointerdown', (e) => {
+      if(state === 'playing' && !e.target.closest('.modal-content') && !e.target.closest('.pause-btn')) {
+        e.preventDefault();
+        handleInteraction();
+      }
+    });
+
+</script>
+</body>
+</html>
